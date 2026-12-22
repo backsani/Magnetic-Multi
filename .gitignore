@@ -1,0 +1,62 @@
+# ===== Unity 자동 생성 폴더 =====
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# .meta 파일은 반드시 커밋해야 하므로 무시하지 않는다
+!/[Aa]ssets/**/*.meta
+
+# ===== IDE / 프로젝트 파일 (Unity가 다시 생성) =====
+.vs/
+.idea/
+.gradle/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.unityproj
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+*.pidb.meta
+*.pdb.meta
+*.mdb.meta
+
+# ===== 크래시 리포트 / 빌드 결과물 =====
+sysinfo.txt
+mono_crash.*
+crashlytics-build.properties
+*.apk
+*.aab
+*.app
+*.unitypackage
+*_BurstDebugInformation_DoNotShip/
+*_BackUpThisFolder_ButDontShipItWithYourGame/
+
+# ===== Addressables =====
+/[Aa]ssets/[Aa]ddressable[Aa]ssets[Dd]ata/*/*.bin*
+/[Aa]ssets/[Ss]treamingAssets/aa.meta
+/[Aa]ssets/[Ss]treamingAssets/aa/*
+
+# ===== 인증 정보 =====
+.env
+.env.*
+*.keystore
+*.jks
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+[Dd]esktop.ini

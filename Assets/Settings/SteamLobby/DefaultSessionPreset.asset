@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 93ca184bece8405b9b631180282e5d96, type: 3}
+  m_Name: DefaultSessionPreset
+  m_EditorClassIdentifier: Magnetic.SteamLobby::Magnetic.SteamLobby.SessionPreset
+  displayName: "\uAE30\uBCF8 2~8\uC778"
+  modeId: default
+  minPlayers: 1
+  maxPlayers: 8
+  visibility: 2
+  requireAllReady: 1
+  allowLateJoin: 1
+  gameSceneName: InGame
+  usePlayerColors: 1
+  playerColors:
+  - {r: 0.9, g: 0.3, b: 0.3, a: 1}
+  - {r: 0.98, g: 0.58, b: 0.22, a: 1}
+  - {r: 0.95, g: 0.85, b: 0.3, a: 1}
+  - {r: 0.35, g: 0.8, b: 0.4, a: 1}
+  - {r: 0.3, g: 0.5, b: 0.95, a: 1}
+  - {r: 0.65, g: 0.4, b: 0.9, a: 1}
+  - {r: 0.35, g: 0.85, b: 0.95, a: 1}
+  - {r: 0.95, g: 0.5, b: 0.75, a: 1}
+  - {r: 1, g: 1, b: 1, a: 1}
+  - {r: 0, g: 0, b: 0, a: 1}

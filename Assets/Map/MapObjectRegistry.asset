@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 19c6a75d6e06f5f4a9297f36773e6e6c, type: 3}
+  m_Name: MapObjectRegistry
+  m_EditorClassIdentifier: Assembly-CSharp::MagneticMultiGame.Game.Map.MapObjectRegistry
+  entries:
+  - type: 1
+    prefab: {fileID: 7985961328589819505, guid: 9322b619aa28cdf4f8ddfc5d36017169, type: 3}
+  - type: 2
+    prefab: {fileID: 6545868172039377493, guid: 95ed7be82b1c4144785bbb35199b4218, type: 3}
+  - type: 3
+    prefab: {fileID: 3698459664406129745, guid: 7f7ebeb6eb659604c94d5d0587777e70, type: 3}
+  - type: 4
+    prefab: {fileID: 6417547765777727247, guid: 5f2232ba748ac1148beb2d7ad6214825, type: 3}
+  - type: 5
+    prefab: {fileID: 147643980602143198, guid: e903ffc38c5a14948976c0a2c1f86ebf, type: 3}
+  - type: 6
+    prefab: {fileID: 4312328694716132787, guid: b39ac19628ec9dc489ebde066fcbf3b6, type: 3}
+  - type: 7
+    prefab: {fileID: 4046102964915804055, guid: 7bf3d37c31f481d4ebb58e63cbcab808, type: 3}
+  - type: 8
+    prefab: {fileID: 7808873882505030575, guid: 11ab89d346e41d74b8399783dfa59f1e, type: 3}
+  - type: 9
+    prefab: {fileID: 6229709587325492559, guid: 6bca58d68847f8843834303861e7e827, type: 3}
+  - type: 10
+    prefab: {fileID: 4497206739121396878, guid: f65de960fbbaea84da03f1f77ad506b5, type: 3}
