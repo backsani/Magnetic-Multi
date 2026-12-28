@@ -1,0 +1,18 @@
+#!/bin/sh
+# 다른 브랜치에서 수정 중인 파일이 섞이면 커밋을 막는다. 설명: .githooks/README.md
+
+# GitHub Desktop의 내장 Git에는 Perl이 없어서, 설치된 Git for Windows의 Perl을 찾아 쓴다.
+perl=$(command -v perl)
+if [ -z "$perl" ]; then
+    for dir in "$PROGRAMFILES/Git" "$LOCALAPPDATA/Programs/Git" "C:/Program Files/Git"; do
+        if [ -x "$dir/usr/bin/perl.exe" ]; then
+            perl="$dir/usr/bin/perl.exe"
+            break
+        fi
+    done
+fi
+if [ -z "$perl" ]; then
+    echo "[겹침 검사] Perl을 찾지 못해 검사할 수 없습니다. Git for Windows를 설치하세요: https://git-scm.com" >&2
+    exit 1
+fi
+exec "$perl" "$(dirname "$0")/overlap.pl" pre-commit

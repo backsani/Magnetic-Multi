@@ -60,6 +60,7 @@ namespace MagneticMultiGame.Game.InGame
         private byte[] mapBytes;
         private string currentStageFile;
         private int serial;
+        private bool firstStageLoaded; // 첫 스테이지는 참가자 접속 전이라 시작 명단으로 인원을 센다
         private readonly List<NetworkObject> spawnedObjects = new List<NetworkObject>();
         private readonly HashSet<ulong> spawnedClients = new HashSet<ulong>();
         private bool busy;           // 재시작·클리어 진행 중
@@ -171,11 +172,15 @@ namespace MagneticMultiGame.Game.InGame
             var stages = MapLibrary.ListStageFiles();
             int index = stages.FindIndex(f => string.Equals(f, fileName, StringComparison.OrdinalIgnoreCase));
 
+            int playerCount = ServerStagePlayerCount();
+            if (!TryResolveForPlayers(ref bytes, playerCount)) return false;
+
             DespawnMapObjects();
             PuzzleChannels.Reset();
             serial++;
             if (!ApplyMap(bytes, serial, Mathf.Max(0, index), stages.Count)) return false;
             currentStageFile = fileName;
+            firstStageLoaded = true;
 
             SpawnMapObjects();
             foreach (ulong id in nm.ConnectedClientsIds)
@@ -185,9 +190,43 @@ namespace MagneticMultiGame.Game.InGame
             UpdateTestPlayer();
             busy = false;
             deathGuardUntil = Time.time + 1f;
-            Debug.Log($"[게임] 스테이지 '{CurrentMapName}' ({fileName}) 시작. 오브젝트 {spawnedObjects.Count}개.");
+            Debug.Log($"[게임] 스테이지 '{CurrentMapName}' ({fileName}) 시작 ({playerCount}인 배치). 오브젝트 {spawnedObjects.Count}개.");
             Broadcast(MapContext.StageLabel);
             return true;
+        }
+
+        /// <summary>
+        /// 호스트: 이번 스테이지 배치에 쓸 인원. 첫 스테이지는 게임을 시작할 때의 로비 명단,
+        /// 이후(재시작·다음 스테이지)는 실제 접속 인원. 승인 대기자와 테스트 플레이어는 세지 않는다.
+        /// </summary>
+        private int ServerStagePlayerCount()
+        {
+            int count = nm.ConnectedClientsIds.Count;
+            if (!firstStageLoaded && ServerManager.Instance != null)
+            {
+                string roster = ServerManager.Instance.GetSessionData(SessionKeys.Roster);
+                count = string.IsNullOrEmpty(roster)
+                    ? ServerManager.Instance.PlayerCount
+                    : roster.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Length;
+            }
+            return PlayerCountResolver.Clamp(count);
+        }
+
+        /// <summary>호스트: 인원별 값이 있는 맵이면 이번 인원의 배치로 확정한 바이너리로 바꾼다 (참가자에게도 이것을 보냄)</summary>
+        private static bool TryResolveForPlayers(ref byte[] bytes, int playerCount)
+        {
+            try
+            {
+                MapData source = MapSerializer.Read(bytes);
+                MapData resolved = PlayerCountResolver.Resolve(source, playerCount);
+                if (!ReferenceEquals(source, resolved)) bytes = MapSerializer.Write(resolved);
+                return true;
+            }
+            catch (MapFormatException e)
+            {
+                Debug.LogError("[게임] 맵을 읽지 못했습니다: " + e.Message);
+                return false;
+            }
         }
 
         /// <summary>호스트: 현재 스테이지 다시 시작 (ESC 메뉴)</summary>

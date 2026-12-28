@@ -1,0 +1,29 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "perl \"$CLAUDE_PROJECT_DIR/.githooks/overlap.pl\" claude-pre",
+            "timeout": 60,
+            "statusMessage": "다른 브랜치와 겹치는지 확인 중"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "perl \"$CLAUDE_PROJECT_DIR/.githooks/overlap.pl\" claude-post",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

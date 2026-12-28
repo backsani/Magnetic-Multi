@@ -46,7 +46,14 @@ namespace MagneticMultiGame.Game.InGame
                 return;
             }
 
-            try { map = authoring.ToMapData(); }
+            int playerCount;
+            try
+            {
+                map = authoring.ToMapData();
+                // 인원을 고르지 않았으면 (기본) 나 + 테스트 플레이어 수
+                playerCount = authoring.previewPlayerCount > 0 ? authoring.previewPlayerCount : 1 + map.testSpawns.Count;
+                map = PlayerCountResolver.Resolve(map, playerCount);
+            }
             catch (MapFormatException e)
             {
                 Debug.LogError("[맵 시험] 맵을 읽지 못했습니다: " + e.Message);
@@ -72,7 +79,7 @@ namespace MagneticMultiGame.Game.InGame
             for (int i = 0; i < map.testSpawns.Count; i++)
                 testPlayers.Add(InGameManager.ServerCreateTestPlayer(playerPrefab, map.CellToWorld(map.testSpawns[i]), testPlayerColor, i));
 
-            Debug.Log($"[맵 시험] '{map.name}' 시작. 오브젝트 {map.objects.Count}개, 테스트 플레이어 {testPlayers.Count}명.");
+            Debug.Log($"[맵 시험] '{map.name}' 시작 ({PlayerCountResolver.Clamp(playerCount)}인 배치). 오브젝트 {map.objects.Count}개, 테스트 플레이어 {testPlayers.Count}명.");
         }
 
         private NetworkManager StartLocalHost()

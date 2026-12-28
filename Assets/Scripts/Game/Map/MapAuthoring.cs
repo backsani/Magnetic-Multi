@@ -32,6 +32,9 @@ namespace MagneticMultiGame.Game.Map
         [Tooltip("불러올 때 오브젝트 종류 → 프리팹")]
         public MapObjectRegistry objectRegistry;
 
+        /// <summary>씬에서 보고 편집하는 인원 (0 = 기본, 1~8). Play 시험도 이 인원으로 시작</summary>
+        [HideInInspector] public int previewPlayerCount;
+
         [Header("불러오기에 쓸 타일")]
         public MapTile floorTile;
         public MapTile wallTile;
@@ -97,7 +100,13 @@ namespace MagneticMultiGame.Game.Map
                 {
                     if (!mo.gameObject.activeInHierarchy) continue;
                     if (mo.Type == MapObjectType.None) { Debug.LogWarning($"[맵] '{mo.name}' 의 오브젝트 종류가 None 이라 제외했습니다."); continue; }
-                    map.objects.Add(mo.Capture());
+                    MapObjectData data = mo.Capture();
+                    if (mo.TryGetComponent(out PlayerCountLayout layout))
+                    {
+                        layout.CaptureView(previewPlayerCount);
+                        layout.WriteTo(data);
+                    }
+                    map.objects.Add(data);
                 }
             }
             return map;
@@ -107,6 +116,7 @@ namespace MagneticMultiGame.Game.Map
         public void FromMapData(MapData map)
         {
             mapName = map.name;
+            previewPlayerCount = 0; // 불러온 직후에는 기본 배치를 보여준다
             foreach (var tm in new[] { groundTilemap, decorationTilemap, spawnTilemap })
                 if (tm) tm.ClearAllTiles();
 
@@ -148,9 +158,23 @@ namespace MagneticMultiGame.Game.Map
                     var go = Instantiate(prefab, objectsRoot);
 #endif
                     go.GetComponent<MapObject>().Apply(data);
+                    if (PlayerCountResolver.HasValues(data)) go.AddComponent<PlayerCountLayout>().ReadFrom(data);
                 }
             }
         }
+
+        /// <summary>보고 편집할 인원을 바꾸고 모든 PlayerCountLayout 에 적용 (0 = 기본)</summary>
+        public void SetPreviewPlayerCount(int playerCount)
+        {
+            int next = Mathf.Clamp(playerCount, 0, PlayerCountResolver.MaxCount);
+            PlayerCountLayout[] layouts = GetLayouts();
+            foreach (var layout in layouts) layout.CaptureView(previewPlayerCount);
+            previewPlayerCount = next;
+            foreach (var layout in layouts) layout.ApplyView(next);
+        }
+
+        public PlayerCountLayout[] GetLayouts() =>
+            objectsRoot != null ? objectsRoot.GetComponentsInChildren<PlayerCountLayout>(true) : new PlayerCountLayout[0];
 
         private MapTile FindDecorationTile(byte id)
         {

@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MagneticMultiGame.EditorTools
 {
     /// <summary>
-    /// 게임 구성: 기능 테스트용 샘플 스테이지 3개 (혼자서도 클리어 가능).
+    /// 게임 구성: 기능 테스트용 샘플 스테이지 4개 (혼자서도 클리어 가능).
     /// 이미 파일이 있으면 덮어쓰지 않는다 (MapEditor 에서 고친 내용 보존).
     /// 값은 시작점이므로 MapEditor 에서 불러와 인스펙터로 조절한 뒤 다시 내보내면 된다.
     /// </summary>
@@ -21,8 +21,9 @@ namespace MagneticMultiGame.EditorTools
             if (!MapLibrary.Exists("Stage01.map")) MapLibrary.Save("Stage01.map", CreateStage01());
             if (!MapLibrary.Exists("Stage02.map")) MapLibrary.Save("Stage02.map", CreateStage02());
             if (!MapLibrary.Exists("Stage03.map")) MapLibrary.Save("Stage03.map", CreateStage03());
+            if (!MapLibrary.Exists("Stage04.map")) MapLibrary.Save("Stage04.map", CreateStage04());
             AssetDatabase.Refresh();
-            Debug.Log("[게임 구성] 샘플 스테이지: Stage01 자석 입문 / Stage02 버튼과 열쇠 / Stage03 차폐와 발판");
+            Debug.Log("[게임 구성] 샘플 스테이지: Stage01 자석 입문 / Stage02 버튼과 열쇠 / Stage03 차폐와 발판 / Stage04 함께 오르기");
         }
 
         /// <summary>예전 탑다운 테스트 맵(버전 1, Default/Corridor) 정리</summary>
@@ -109,6 +110,29 @@ namespace MagneticMultiGame.EditorTools
         }
 
         // ---------------------------------------------------------------------
+        // Stage04 함께 오르기: 인원마다 높이가 다른 턱에 서로를 밟고 올라가 스위치로 문 열기
+        // (도달 높이 약 0.9 × (인원 - 1) + 2.8, 턱은 그보다 약 0.7 낮음)
+        // ---------------------------------------------------------------------
+        private static MapData CreateStage04()
+        {
+            var s = new StageMap("함께 오르기", 32, 16);
+            s.Spawns(8, 2, 3);
+            const float ledge = 3f;                                   // 2인 기준 턱 높이
+            var block = s.Obj(MapObjectType.SolidBlock, 3f, 2f + ledge * 0.5f, 4f, ledge);
+            PerCount(block, new PlayerCountFormula());                // 1명마다 높이 +0.9, 바닥 고정
+            var lever = s.Obj(MapObjectType.PoleSwitch, 2.5f, 2f + ledge + 0.5f);
+            lever.SetFloat("switch.channel", 1);
+            PerCount(lever, new PlayerCountFormula { sizeStep = Vector2.zero, positionStep = new Vector2(0f, 0.9f) });
+
+            var gate = s.Obj(MapObjectType.Gate, 22.5f, 4f, 1f, 4f);
+            Mover(gate, mode: 0, channel: 1, dx: 0f, dy: 4.5f, speed: 4f);
+            s.Solid(22, 6, 22, 14);                                   // 문 위는 벽
+            Door(s.Obj(MapObjectType.GoalDoor, 28.5f, 2.5f), needsKey: false);
+            s.Decorate(4);
+            return s.Map;
+        }
+
+        // ---------------------------------------------------------------------
         // 속성 헬퍼 (키는 각 컴포넌트의 WriteProperties 와 같아야 함)
         // ---------------------------------------------------------------------
 
@@ -128,6 +152,14 @@ namespace MagneticMultiGame.EditorTools
             o.SetFloat("mover.dy", dy);
             o.SetFloat("mover.speed", speed);
             o.SetFloat("mover.wait", wait);
+        }
+
+        /// <summary>현재 배치를 기본으로 1~8인 값을 공식으로 채움 (크기·위치만)</summary>
+        private static void PerCount(MapObjectData o, PlayerCountFormula formula)
+        {
+            var source = new PlayerCountValues { position = o.position, scale = o.scale };
+            for (int n = PlayerCountResolver.MinCount; n <= PlayerCountResolver.MaxCount; n++)
+                PlayerCountResolver.Write(o, n, formula.Evaluate(source, n, false));
         }
 
         private static void Door(MapObjectData o, bool needsKey) => o.SetBool("door.key", needsKey);
