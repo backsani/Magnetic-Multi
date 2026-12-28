@@ -1,2 +1,6 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Git 훅은 줄바꿈이 LF여야 실행된다
+.githooks/* text eol=lf
+.githooks/*.cmd text eol=crlf

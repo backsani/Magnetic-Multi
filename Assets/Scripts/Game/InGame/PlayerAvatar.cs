@@ -30,6 +30,7 @@ namespace MagneticMultiGame.Game.InGame
         public static bool InputBlocked;
 
         private float nextPingUpdate;
+        private Player.PlayerController controller;
 
         public bool IsHostPlayer => OwnerClientId == NetworkManager.ServerClientId;
 
@@ -38,11 +39,12 @@ namespace MagneticMultiGame.Game.InGame
         {
             SteamId.Value = steamId;
             DisplayName.Value = new FixedString64Bytes(Truncate(displayName, 20));
-            BodyColor.Value = color;
+            BodyColor.Value = Player.SlimeFrames.PlayerColor(color);
         }
 
         public override void OnNetworkSpawn()
         {
+            controller = GetComponent<Player.PlayerController>();
             DisplayName.OnValueChanged += OnNameChanged;
             BodyColor.OnValueChanged += OnColorChanged;
             ApplyName();
@@ -74,9 +76,25 @@ namespace MagneticMultiGame.Game.InGame
 
         private void ApplyName()
         {
-            var pc = GetComponent<Player.PlayerController>();
-            bool dummy = pc != null && pc.IsTestDummy.Value;
+            bool dummy = controller && controller.IsTestDummy.Value;
             if (nameLabel) nameLabel.text = DisplayName.Value.ToString() + (IsHostPlayer && !dummy ? " ★" : "");
+        }
+
+        // 다른 몸이나 긴 이름 위에 겹치는 이름표만 숨긴다. ESC 접속자 목록에는 항상 본명을 유지한다.
+        private void LateUpdate()
+        {
+            if (!IsSpawned || !nameLabel || !controller) return;
+            bool visible = !controller.InGoal.Value;
+            foreach (var other in All)
+            {
+                if (!visible) break;
+                if (other == this || !other || !other.controller || other.controller.InGoal.Value) continue;
+                Vector2 delta = other.transform.position - transform.position;
+                float dx = Mathf.Abs(delta.x);
+                if (dx < 2.1f && Mathf.Abs(delta.y) < .4f ||
+                    dx < 1.5f && delta.y >= .4f && delta.y < 1.4f) visible = false;
+            }
+            if (nameLabel.enabled != visible) nameLabel.enabled = visible;
         }
 
         private void ApplyColor()

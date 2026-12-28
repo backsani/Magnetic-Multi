@@ -9,12 +9,11 @@ namespace MagneticMultiGame.Game.Player
     ///
     /// - 찌그러짐: 다른 플레이어와 맞닿으면 그 방향으로 납작해진다.
     ///   세기 = 기본값 + 다가오는 속도 × 배율 + 당기는 자력 × 배율
-    /// - 늘어남: 맞닿지 않은 자성체(플레이어 포함)에게 당겨지면 그 방향으로 늘어난다. 세기 = 당기는 힘 / 최대 늘어남 힘
+    /// - 늘어남: 맞닿지 않은 맵 자성체에게 당겨지면 그 방향으로 늘어난다. 세기 = 당기는 힘 / 최대 늘어남 힘
     /// - 상대마다 값을 용수철로 부드럽게 바꾸고, 각도·세기를 양자화해 픽셀이 떨리지 않게 한다.
     /// - 세기가 큰 순서로 최대 접촉 수만큼 MaterialPropertyBlock 으로 넘긴다.
     ///
-    /// 네트워크로 보내는 값은 없다. 모든 PC 가 동기화된 위치·극으로 모든 슬라임을 각자 계산한다.
-    /// 극 테두리는 쉐이더가 그린다: poleOutline 렌더러는 끄고, MagnetVisual 이 바꾸는 그 색만 가져온다.
+    /// 연결된 면은 호스트의 부모 ID와 양쪽 접촉면을 사용하고 나머지 면은 각 PC에서 위치로 계산한다.
     /// </summary>
     [DisallowMultipleComponent]
     public class SlimeDeformer : MonoBehaviour
@@ -25,7 +24,7 @@ namespace MagneticMultiGame.Game.Player
         [Header("참조 (비우면 자동)")]
         [Tooltip("SlimeDeform 머티리얼을 쓰는 몸 스프라이트")]
         [SerializeField] private SpriteRenderer body;
-        [Tooltip("극 색을 가져올 테두리 스프라이트 (MagnetVisual 이 색을 바꿈). 쉐이더가 테두리를 그리므로 이 렌더러는 꺼 둔다")]
+        [Tooltip("기존 극 테두리는 숨기고 몸 안에 코어를 그린다")]
         [SerializeField] private SpriteRenderer poleOutline;
         [SerializeField] private MagnetBody magnet;
 
@@ -64,7 +63,14 @@ namespace MagneticMultiGame.Game.Player
 
         private static readonly int ContactsId = Shader.PropertyToID("_Contacts");
         private static readonly int ContactCountId = Shader.PropertyToID("_ContactCount");
-        private static readonly int OutlineColorId = Shader.PropertyToID("_OutlineColor");
+        private PlayerController player;
+        private SlimePixels pixels;
+        private readonly SlimeGroundSolver terrain = new SlimeGroundSolver();
+        private Vector2 velocity;
+        private static readonly int PlatformId = Shader.PropertyToID("_Platform");
+        private SlimeDeformer passenger;
+        private int footSupports;
+        private Vector4 lastPlatform;
 
         private sealed class Face
         {
@@ -85,6 +91,7 @@ namespace MagneticMultiGame.Game.Player
         private Vector2 myLast;
         private bool hasMyLast;
         private int step;
+        private int lastContactCount;
 
         private static readonly System.Comparison<Face> ByStrength = (a, b) => Mathf.Abs(b.load).CompareTo(Mathf.Abs(a.load));
 
@@ -102,7 +109,23 @@ namespace MagneticMultiGame.Game.Player
                 if (t != null) poleOutline = t.GetComponent<SpriteRenderer>();
             }
             if (poleOutline != null) poleOutline.enabled = false;
+            // 예전 타원 스프라이트에 남은 90도 회전을 제거해 월드 접촉면과 도트 축을 맞춘다.
+            if (body) body.transform.localRotation = Quaternion.identity;
+            player = GetComponent<PlayerController>();
+            pixels = new SlimePixels(player);
             mpb = new MaterialPropertyBlock();
+        }
+
+        private void OnEnable()
+        {
+            pixels.Invalidate();
+            terrain.Reset();
+            lastPlatform = Vector4.positiveInfinity;
+            footSupports = 0;
+            passenger = null;
+            velocity = Vector2.zero;
+            lastContactCount = -1;
+            if (body) body.GetPropertyBlock(mpb);
         }
 
         private void OnDisable()
@@ -120,44 +143,65 @@ namespace MagneticMultiGame.Game.Player
         private void FixedUpdate()
         {
             float dt = Time.fixedDeltaTime;
+            footSupports = 0;
+            passenger = null;
             foreach (var f in faces.Values) { f.seen = false; f.target = 0f; }
 
             Collider2D col = magnet != null && magnet.isActiveAndEnabled ? magnet.MainCollider : null;
             if (col != null && col.enabled)
             {
-                Vector2 myPos = col.bounds.center;
+                bool checkPlayers = PlayerController.All.Count > 1 && (player.Group == null || !player.Group.CoversAll);
+                Bounds bounds = player.ContactBounds;
+                Vector2 myPos = bounds.center;
                 Vector2 myVel = hasMyLast ? (myPos - myLast) / dt : Vector2.zero;
+                // 서버는 같은 틱의 조작 속도를 사용한다. 원격의 키네마틱 몸은 보간된 변위로 추정한다.
+                velocity = player.IsServer ? player.Body.linearVelocity :
+                    Vector2.Lerp(velocity, myVel.sqrMagnitude > 900f ? Vector2.zero : myVel, 0.64f);
+                pixels.Step(velocity, dt);
+                terrain.Step(player, myPos, myVel, dt);
                 myLast = myPos;
                 hasMyLast = true;
 
-                CollectSquash(col, myVel, dt);
-                CollectStretch(col);
+                // 모든 플레이어가 한 트리이면 서로 독립적인 접촉면이 없다.
+                if (checkPlayers) CollectSquash(col, bounds, myVel, dt);
+                if (MagnetBody.MapSources.Count > 0) CollectStretch(col);
             }
             else hasMyLast = false;
 
-            StepSprings(dt);
+            if (faces.Count > 0) StepSprings(dt);
             step++;
         }
 
         /// <summary>찌그러짐: 맞닿은 다른 플레이어</summary>
-        private void CollectSquash(Collider2D col, Vector2 myVel, float dt)
+        private void CollectSquash(Collider2D col, Bounds bounds, Vector2 myVel, float dt)
         {
             foreach (var pc in PlayerController.All)
             {
-                if (pc == null || pc.gameObject == gameObject) continue;
-                var other = pc.GetComponent<MagnetBody>();
+                if (ReferenceEquals(pc, player) || ReferenceEquals(pc, null)) continue;
+                Bounds otherBounds = pc.ContactBounds;
+                if (!BoundsNear(bounds, otherBounds, contactDistance) || !pc || magnet.SharesGroup(pc.Magnet)) continue;
+                var other = pc.Magnet;
                 Collider2D oc = other != null ? other.MainCollider : pc.GetComponent<Collider2D>();
-                if (oc == null || !oc.enabled || !BoundsNear(col.bounds, oc.bounds, contactDistance)) continue;
+                if (oc == null || !oc.enabled) continue;
 
+                // 중립 탑승은 두 지지면에 걸칠 수 있다. 대각선 접촉 스프링이 눈과 발을 밀지 않게 한다.
+                Vector2 offset = (otherBounds.center - bounds.center) * PlayerMotor.Pixels;
+                if (Mathf.Abs(offset.x) <= 18 && Mathf.Abs(offset.y) >= 30 &&
+                    (magnet.IsNeutral || other.IsNeutral) && player.Rise.Value == 0 && pc.Rise.Value == 0)
+                {
+                    if (offset.y < 0) footSupports++;
+                    else passenger = pc.GetComponent<SlimeDeformer>();
+                    continue;
+                }
                 ColliderDistance2D d = Physics2D.Distance(col, oc);
                 if (!d.isValid || d.distance > contactDistance) continue;
                 // 겹치면 가장 가까운 점 방향이 뒤집힐 수 있어 중심 방향을 쓴다 (MagnetBody 와 같은 규칙)
-                Vector2 dir = d.distance > 0.02f ? d.pointB - d.pointA : (Vector2)(oc.bounds.center - col.bounds.center);
+                Vector2 dir = d.distance > 0.02f ? d.pointB - d.pointA : (Vector2)(otherBounds.center - bounds.center);
                 if (dir.sqrMagnitude < 1e-6f) continue;
                 dir.Normalize();
 
                 Face f = GetFace(oc.GetInstanceID());
-                Vector2 otherPos = oc.bounds.center;
+                Vector2 otherPos = otherBounds.center;
                 Vector2 otherVel = f.lastStep == step - 1 ? (otherPos - f.lastOther) / dt : Vector2.zero;
                 f.lastOther = otherPos;
                 f.lastStep = step;
@@ -173,13 +217,13 @@ namespace MagneticMultiGame.Game.Player
             }
         }
 
-        /// <summary>늘어남: 맞닿지 않은 채 나를 당기는 모든 자성체 (플레이어 포함)</summary>
+        /// <summary>늘어남: 맞닿지 않은 맵 자성체</summary>
         private void CollectStretch(Collider2D col)
         {
             if (magnet == null || magnet.IsNeutral) return;
-            foreach (var src in MagnetBody.All)
+            foreach (var src in MagnetBody.MapSources)
             {
-                if (src == magnet || src.MainCollider == null) continue;
+                if (src == magnet || src.MainCollider == null || magnet.Cooling(src)) continue;
                 if (!magnet.TryGetForceFrom(src, out Vector2 force, out _)) continue;
 
                 Collider2D sc = src.MainCollider;
@@ -215,30 +259,56 @@ namespace MagneticMultiGame.Game.Player
         {
             if (body == null || mpb == null) return;
 
+            if (faces.Count == 0 && lastContactCount == 0)
+            {
+                ApplyPixels(false);
+                return;
+            }
             sortBuffer.Clear();
             foreach (var f in faces.Values)
                 if (Mathf.Abs(Quantize(f.load, loadSteps)) > 0f) sortBuffer.Add(f);
-            sortBuffer.Sort(ByStrength);
+            if (sortBuffer.Count > 1) sortBuffer.Sort(ByStrength);
 
             int count = Mathf.Min(sortBuffer.Count, Mathf.Clamp(maxContacts, 1, MaxContactsLimit));
             float angleStep = Mathf.PI * 2f / angleSteps;
-            for (int i = 0; i < MaxContactsLimit; i++)
+            bool changed = count != lastContactCount;
+            for (int i = 0; i < count; i++)
             {
-                if (i >= count) { contacts[i] = Vector4.zero; continue; }
                 Face f = sortBuffer[i];
                 float a = Mathf.Round(f.angle / angleStep) * angleStep;
                 float q = Quantize(f.load, loadSteps);
                 var n = new Vector2(Mathf.Cos(a), Mathf.Sin(a));
-                contacts[i] = q > 0f
+                var contact = q > 0f
                     ? new Vector4(n.x, n.y, q * SquashPressureScale, q * SquashLoadScale)
                     : new Vector4(n.x, n.y, 0f, q);
+                changed |= !contacts[i].Equals(contact);
+                contacts[i] = contact;
             }
 
-            body.GetPropertyBlock(mpb);
-            mpb.SetVectorArray(ContactsId, contacts);
-            mpb.SetFloat(ContactCountId, count);
-            mpb.SetColor(OutlineColorId, poleOutline != null ? poleOutline.color : Color.clear);
-            body.SetPropertyBlock(mpb);
+            if (changed)
+            {
+                // 셰이더는 _ContactCount까지만 읽는다. 비어 있는 슬롯은 지울 필요가 없다.
+                if (count > 0) mpb.SetVectorArray(ContactsId, contacts);
+                mpb.SetFloat(ContactCountId, count);
+                lastContactCount = count;
+            }
+            ApplyPixels(changed);
+        }
+
+        private void ApplyPixels(bool changed)
+        {
+            // 모든 몸의 FixedUpdate가 끝난 다음 받칠 하중을 나눈다. 자석으로 붙은 면은 물리 마스크를 유지한다.
+            Vector4 platform = new Vector4(footSupports == 0 ? 0 : footSupports == 1 ? 2 : 1,
+                ReferenceEquals(passenger, null) ? 0 : passenger.footSupports > 1 ? 1 : 2, 0, 0);
+            if (lastPlatform != platform)
+            {
+                lastPlatform = platform;
+                mpb.SetVector(PlatformId, platform);
+                changed = true;
+            }
+            changed |= terrain.Apply(mpb);
+            if (magnet) changed |= pixels.Draw(mpb, body.color, magnet.Pole);
+            if (changed) body.SetPropertyBlock(mpb);
         }
 
         private Face GetFace(int id)
@@ -257,6 +327,7 @@ namespace MagneticMultiGame.Game.Player
         private static bool BoundsNear(Bounds a, Bounds b, float distance)
         {
             float gapX = Mathf.Max(0f, Mathf.Abs(a.center.x - b.center.x) - (a.extents.x + b.extents.x));
+            if (gapX > distance) return false;
             float gapY = Mathf.Max(0f, Mathf.Abs(a.center.y - b.center.y) - (a.extents.y + b.extents.y));
             return gapX * gapX + gapY * gapY <= distance * distance;
         }

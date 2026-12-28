@@ -52,6 +52,7 @@ namespace MagneticMultiGame.EditorTools
             var body = bodyT.GetComponent<SpriteRenderer>();
             body.sprite = sprite;
             body.sharedMaterial = material;
+            bodyT.localRotation = Quaternion.identity;
             bodyT.localScale = Vector3.one;
             bodyT.localPosition = Vector3.zero;
 
@@ -60,7 +61,7 @@ namespace MagneticMultiGame.EditorTools
             if (outlineT != null)
             {
                 outline = outlineT.GetComponent<SpriteRenderer>();
-                outline.enabled = false; // 색 전달용 (테두리는 쉐이더가 그림)
+                outline.enabled = false; // 극은 코어로 표시
             }
 
             var deformer = root.GetComponent<SlimeDeformer>();

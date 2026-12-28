@@ -36,7 +36,7 @@ namespace MagneticMultiGame.Game.Magnet
     ///   방향 = 다른 극이면 A 쪽으로, 같은 극이면 A 반대쪽으로
     ///
     /// 고정(isFixed) 이면 자성은 내보내지만 힘을 받지 않는다 (벽·천장 자석).
-    /// 네트워크: 힘은 그 오브젝트의 권한자(플레이어 = 주인 PC, 상자 = 호스트)만 적용한다.
+    /// 네트워크: 힘은 그 오브젝트의 권한자(플레이어·상자 = 호스트)만 적용한다.
     /// </summary>
     [DisallowMultipleComponent]
     public class MagnetBody : MonoBehaviour, IMapObjectProperties
@@ -83,6 +83,9 @@ namespace MagneticMultiGame.Game.Magnet
 
         /// <summary>현재 활성화된 모든 자성체</summary>
         public static readonly List<MagnetBody> All = new List<MagnetBody>();
+        // 플레이어 사이의 장은 SlimeGroup이 담당한다. 플레이어가 순회할 맵 자석만 따로 유지한다.
+        internal static readonly List<MagnetBody> MapSources = new List<MagnetBody>();
+        private bool playerLayer;
 
         public event Action<MagnetPole> PoleChanged;
         public event Action SettingsChanged;
@@ -106,6 +109,14 @@ namespace MagneticMultiGame.Game.Magnet
         /// <summary>흔들림 억제의 축별 배율 (기본 1,1). 플레이어가 입력 중인 축의 억제를 줄일 때 사용</summary>
         public Vector2 StabilizationScale { get; set; } = Vector2.one;
 
+        // 접합부에 이미 구속력이 작용하므로 그룹 내부 자력과 분리 직후의 재흡착을 막는다.
+        internal object MotionGroup { get; set; }
+        internal bool SharesGroup(MagnetBody other) =>
+            MotionGroup != null && other != null && MotionGroup == other.MotionGroup;
+        internal readonly Dictionary<MagnetBody, float> ReleasedUntil = new Dictionary<MagnetBody, float>();
+        internal bool Cooling(MagnetBody other) =>
+            ReleasedUntil.TryGetValue(other, out float until) && Time.fixedTime < until;
+
         private NetworkObject netObj;
         private static readonly RaycastHit2D[] hitBuffer = new RaycastHit2D[16];
 
@@ -128,8 +139,19 @@ namespace MagneticMultiGame.Game.Magnet
             if (netObj == null) netObj = GetComponentInParent<NetworkObject>();
         }
 
-        private void OnEnable() { if (!All.Contains(this)) All.Add(this); }
-        private void OnDisable() { All.Remove(this); LastForce = Vector2.zero; FieldForce = Vector2.zero; }
+        private void OnEnable()
+        {
+            playerLayer = gameObject.layer == GameLayers.Player;
+            if (!All.Contains(this)) All.Add(this);
+            if (!playerLayer && !MapSources.Contains(this)) MapSources.Add(this);
+        }
+
+        private void OnDisable()
+        {
+            All.Remove(this);
+            if (!playerLayer) MapSources.Remove(this);
+            LastForce = FieldForce = Vector2.zero;
+        }
 
         public void SetPole(MagnetPole value)
         {
@@ -152,9 +174,9 @@ namespace MagneticMultiGame.Game.Magnet
         {
             if (!ShouldSimulate()) { LastForce = Vector2.zero; FieldForce = Vector2.zero; return; }
             Vector2 total = Vector2.zero;
-            foreach (var source in All)
+            foreach (var source in playerLayer ? MapSources : All)
             {
-                if (source == this) continue;
+                if (source == this || SharesGroup(source) || Cooling(source)) continue;
                 if (TryGetForceFrom(source, out Vector2 f, out _)) total += f;
             }
             if (maxForce > 0f && total.sqrMagnitude > maxForce * maxForce) total = total.normalized * maxForce;
@@ -176,7 +198,7 @@ namespace MagneticMultiGame.Game.Magnet
         {
             if (isFixed || receptiveness <= 0f || body == null || mainCollider == null) return false;
             if (!body.simulated || body.bodyType != RigidbodyType2D.Dynamic) return false;
-            if (netObj != null && netObj.IsSpawned) return netObj.IsOwner;
+            if (netObj != null && netObj.IsSpawned) return netObj.IsPlayerObject ? netObj.NetworkManager.IsServer : netObj.IsOwner;
             // 네트워크 오브젝트인데 아직 스폰 전이면 대기, 네트워크가 없으면(에디터 테스트) 직접 계산
             return netObj == null || NetworkManager.Singleton == null || !NetworkManager.Singleton.IsListening;
         }

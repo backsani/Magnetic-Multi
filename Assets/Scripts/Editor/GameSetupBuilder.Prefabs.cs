@@ -101,7 +101,7 @@ namespace MagneticMultiGame.EditorTools
             ellipse.sharedMaterial = frictionless;
 
             root.AddComponent<NetworkObject>();
-            ConfigureTransformSync(root.AddComponent<NetworkTransform>(), NetworkTransform.AuthorityModes.Owner);
+            ConfigureTransformSync(root.AddComponent<NetworkTransform>(), NetworkTransform.AuthorityModes.Server);
             root.AddComponent<NetworkRigidbody2D>();
             var avatar = root.AddComponent<PlayerAvatar>();
             root.AddComponent<PlayerController>();
@@ -136,7 +136,7 @@ namespace MagneticMultiGame.EditorTools
         }
 
         // =====================================================================
-        // 맵 오브젝트 프리팹 10종 + 레지스트리
+        // 맵 오브젝트 프리팹 11종 + 레지스트리
         // =====================================================================
 
         private static MapObjectRegistry BuildMapObjectPrefabs(Sprite sq)
@@ -160,6 +160,7 @@ namespace MagneticMultiGame.EditorTools
             registry.Set(MapObjectType.Key, BuildKey(sq));
             registry.Set(MapObjectType.GoalDoor, BuildGoalDoor(sq));
             registry.Set(MapObjectType.Spike, BuildSpike(sq));
+            registry.Set(MapObjectType.SolidBlock, BuildSolidBlock(sq));
             EditorUtility.SetDirty(registry);
             AssetDatabase.SaveAssets();
             Debug.Log($"[게임 구성] 맵 오브젝트 프리팹 {registry.entries.Count}종: {MapObjectPrefabFolder}");
@@ -320,6 +321,15 @@ namespace MagneticMultiGame.EditorTools
             }
             AddSprite(go.transform, "Base", sq, new Color(0.45f, 0.18f, 0.18f), new Vector2(1f, 0.1f), new Vector2(0f, -0.45f), 4);
             return SaveNetworkPrefab(go, $"{MapObjectPrefabFolder}/Spike.prefab");
+        }
+
+        /// <summary>벽 타일과 같은 성질의 단단한 블록 (크기는 Scale). 인원별 턱 높이 등에 사용</summary>
+        private static GameObject BuildSolidBlock(Sprite sq)
+        {
+            var go = NewMapObject("SolidBlock", MapObjectType.SolidBlock, GameLayers.Ground);
+            go.AddComponent<BoxCollider2D>().size = Vector2.one;
+            AddSprite(go.transform, "Body", sq, new Color(0.45f, 0.42f, 0.36f), Vector2.one, Vector2.zero, 2); // MapRenderer 벽 색·정렬
+            return SaveNetworkPrefab(go, $"{MapObjectPrefabFolder}/SolidBlock.prefab");
         }
 
         // =====================================================================

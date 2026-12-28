@@ -18,6 +18,7 @@ namespace MagneticMultiGame.Game.Map
         Key = 8,
         GoalDoor = 9,
         Spike = 10,
+        SolidBlock = 11,
     }
 
     /// <summary>
