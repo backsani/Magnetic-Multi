@@ -13,15 +13,12 @@ namespace MagneticMultiGame.Game.Player
     [RequireComponent(typeof(MagnetBody))]
     public class PlayerMagnet : NetworkBehaviour
     {
-        [Tooltip("극 전환 후 다시 바꿀 수 있기까지의 시간 (초)")]
-        [Min(0f)] [SerializeField] private float switchCooldown = 0.25f;
-
         public readonly NetworkVariable<MagnetPole> Pole = new NetworkVariable<MagnetPole>(
             MagnetPole.N, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Owner);
 
         private MagnetBody magnet;
         private PlayerController controller;
-        private float nextSwitchTime;
+        private bool qHeld, eHeld;
 
         private void Awake()
         {
@@ -31,6 +28,7 @@ namespace MagneticMultiGame.Game.Player
 
         public override void OnNetworkSpawn()
         {
+            qHeld = eHeld = false;
             Pole.OnValueChanged += OnPoleChanged;
             magnet.SetPole(Pole.Value);
         }
@@ -49,15 +47,17 @@ namespace MagneticMultiGame.Game.Player
             var kb = Keyboard.current;
             if (kb == null) return;
 
+            // 두 렌더 프레임 사이에 끝난 탭과 눌림이 이어지는 첫 프레임을 모두 받는다.
+            bool q = !qHeld && (kb.qKey.isPressed || kb.qKey.wasPressedThisFrame);
+            bool e = !eHeld && (kb.eKey.isPressed || kb.eKey.wasPressedThisFrame);
+            qHeld = kb.qKey.isPressed;
+            eHeld = kb.eKey.isPressed;
             MagnetPole pressed;
-            if (kb.qKey.wasPressedThisFrame) pressed = MagnetPole.N;
-            else if (kb.eKey.wasPressedThisFrame) pressed = MagnetPole.S;
+            if (q) pressed = MagnetPole.N;
+            else if (e) pressed = MagnetPole.S;
             else return;
 
             if (PlayerAvatar.InputBlocked || (controller != null && (controller.InGoal.Value || controller.IsDead || controller.IsTestDummy.Value))) return;
-            if (Time.time < nextSwitchTime) return;
-
-            nextSwitchTime = Time.time + switchCooldown;
             Pole.Value = Select(Pole.Value, pressed);
         }
     }

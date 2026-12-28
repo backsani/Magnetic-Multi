@@ -4,14 +4,14 @@ namespace MagneticMultiGame.Game.Magnet
 {
     /// <summary>
     /// 자성 표시.
-    /// - 테두리: 극 색 (N = 빨강, S = 파랑). 극이 바뀌면 잠깐 밝게 깜빡임
+    /// - 테두리: 극 색 (N = 파랑, S = 빨강). 극이 바뀌면 잠깐 밝게 깜빡임
     /// - 범위: 콜라이더 경계에서 범위만큼 떨어진 둥근 사각형을 희미하게 표시 (MagnetBody.showRangeInGame)
     /// </summary>
     [DisallowMultipleComponent]
     public class MagnetVisual : MonoBehaviour
     {
-        public static readonly Color NColor = new Color(0.95f, 0.28f, 0.28f);
-        public static readonly Color SColor = new Color(0.28f, 0.52f, 1f);
+        public static readonly Color NColor = new Color(0.28f, 0.52f, 1f);
+        public static readonly Color SColor = new Color(0.95f, 0.28f, 0.28f);
 
         public static readonly Color NeutralColor = new Color(0.6f, 0.6f, 0.62f);
 
@@ -25,6 +25,7 @@ namespace MagneticMultiGame.Game.Magnet
         [Range(0f, 1f)] [SerializeField] private float rangeAlpha = 0.5f;
         [SerializeField] private int rangeSortingOrder = -5;
 
+        private bool playerBody;
         private SpriteRenderer rangeRenderer;
         private float flashTimer;
         private float spriteRange = -1f;
@@ -33,6 +34,7 @@ namespace MagneticMultiGame.Game.Magnet
         private void Awake()
         {
             if (magnet == null) magnet = GetComponent<MagnetBody>();
+            playerBody = gameObject.layer == GameLayers.Player;
         }
 
         private void OnEnable()
@@ -85,7 +87,8 @@ namespace MagneticMultiGame.Game.Magnet
 
         private void UpdateRange()
         {
-            bool show = Application.isPlaying && magnet.ShowRangeInGame && magnet.MainCollider != null && magnet.MainCollider.enabled && magnet.Power > 0f && !magnet.IsNeutral;
+            // 여러 슬라임의 범위가 겹쳐 얼굴을 가리지 않게 극을 바꿀 때만 잠깐 표시한다.
+            bool show = (!playerBody || flashTimer > 0f) && Application.isPlaying && magnet.ShowRangeInGame && magnet.MainCollider != null && magnet.MainCollider.enabled && magnet.Power > 0f && !magnet.IsNeutral;
             if (!show)
             {
                 if (rangeRenderer) rangeRenderer.gameObject.SetActive(false);

@@ -1,6 +1,6 @@
 // 픽셀아트 슬라임 변형 쉐이더 (URP 2D, Unlit).
 //
-// 화면 픽셀마다 "원본 텍스처의 어느 텍셀을 가져올지"를 역으로 계산한다 (역샘플링).
+// 화면 픽셀마다 "도트 윤곽의 어느 위치를 그릴지"를 역으로 계산한다 (역샘플링).
 // 점 샘플링 + 텍셀 격자 스냅이라 원본 픽셀 색만 옮겨지고 중간 색이 생기지 않는다.
 //
 // 접촉면 (SlimeDeformer 가 MaterialPropertyBlock 으로 전달, 최대 MAX_CONTACTS 개)
@@ -40,9 +40,11 @@ Shader "MagneticMultiGame/SlimeDeform"
         Pass
         {
             HLSLPROGRAM
+            #pragma target 3.5
             #pragma vertex vert
             #pragma fragment frag
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Color.hlsl"
 
             #define MAX_CONTACTS 8 // SlimeDeformer.MaxContactsLimit 와 같아야 함
 
@@ -52,7 +54,10 @@ Shader "MagneticMultiGame/SlimeDeform"
 
             float4 _BodyExtents;
             float _Expand;
-            float4 _OutlineColor;
+            #include "SlimeMotion.hlsl"
+            float4 _Inks[4];
+            float _Pole;
+            float4 _SlimeGrid; // xy 보정량. z가 0이면 월드 단위, 1이면 참가자 화면의 정수 도트 단위
             float _SeamDarken;
 
             float4 _Contacts[MAX_CONTACTS];
@@ -65,11 +70,24 @@ Shader "MagneticMultiGame/SlimeDeform"
                 float2 uv : TEXCOORD0;
             };
 
+            // 접합된 몸은 이미 자력과 압력을 반영한 마스크를 쓴다. 재변형하면 접촉면이 어긋난다.
+            int ContactCount()
+            {
+                return _Bond.x != 0 ? 0 : (int)min(_ContactCount, (float)MAX_CONTACTS);
+            }
+
+            void ComputePinch(int count, out float pinch, out float2 tdir);
+
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
                 float4 color : COLOR;
                 float2 uv : TEXCOORD0;
+                nointerpolation int4 bounds : TEXCOORD1;
+                nointerpolation int4 mode : TEXCOORD2;
+                nointerpolation int4 face : TEXCOORD3;
+                nointerpolation int2 light : TEXCOORD4;
+                nointerpolation float3 pinch : TEXCOORD5;
             };
 
             Varyings vert(Attributes v)
@@ -78,8 +96,22 @@ Shader "MagneticMultiGame/SlimeDeform"
                 float3 p = v.positionOS;
                 p.xy *= _Expand; // 피벗(중앙) 기준으로 사각형 확대
                 o.positionCS = TransformObjectToHClip(p);
+                if (_PoseState.x != 0 && unity_OrthoParams.w > .5)
+                {
+                    // 물리 위치와 카메라 보간은 유지하고 최종 사각형만 화면 픽셀에 맞춘다.
+                    float2 center = TransformObjectToHClip(float3(0, 0, 0)).xy * .5 + .5;
+                    float2 screen = center * _ScaledScreenParams.xy;
+                    float3 origin = TransformObjectToWorld(float3(0, 0, 0));
+                    if (_SlimeGrid.z > 0)
+                        origin.xy = (floor(origin.xy * (32.0 / 0.9) + .5) + _SlimeGrid.xy) * (0.9 / 32.0);
+                    else origin.xy += _SlimeGrid.xy;
+                    float2 snapped = floor((TransformWorldToHClip(origin).xy * .5 + .5) * _ScaledScreenParams.xy + .5);
+                    o.positionCS.xy += (snapped - screen) * 2 / _ScaledScreenParams.xy;
+                }
                 o.uv = (v.uv - 0.5) * _Expand + 0.5;
                 o.color = v.color; // SpriteRenderer.color (플레이어 색)
+                Animate(_SlimeTick > 0 ? _SlimeTick : _Time.y, o.bounds, o.mode, o.face, o.light);
+                ComputePinch(ContactCount(), o.pinch.x, o.pinch.yz);
                 return o;
             }
 
@@ -102,7 +134,7 @@ Shader "MagneticMultiGame/SlimeDeform"
                 s.n = c.xy;
                 s.pressure = c.z;
                 float load = c.w;
-                float2 e = _BodyExtents.xy;
+                float2 e = float2(16,16);
                 // 타원 몸의 지지 함수 (중심 대칭이라 rear = extent)
                 s.extent = max(1.0, sqrt(e.x * e.x * s.n.x * s.n.x + e.y * e.y * s.n.y * s.n.y));
                 s.rear = s.extent;
@@ -178,54 +210,93 @@ Shader "MagneticMultiGame/SlimeDeform"
                 return float4(sp, 0, seam);
             }
 
-            // 출력 픽셀 p 의 원본 색 (몸 밖이면 투명)
-            float4 Ink(float2 p, int count, float pinch, float2 tdir, out float seam)
+            float3 RGB(uint value)
             {
-                float4 m = MapPixel(p, count, pinch, tdir);
-                seam = m.w;
-                if (m.z > 0.5) return float4(0, 0, 0, 0);
-                float2 size = _MainTex_TexelSize.zw;
-                float2 idx = floor(m.xy + size * 0.5 + 0.5);
-                if (idx.x < 0 || idx.y < 0 || idx.x >= size.x || idx.y >= size.y) return float4(0, 0, 0, 0);
-                return SAMPLE_TEXTURE2D_LOD(_MainTex, my_point_clamp_sampler, (idx + 0.5) / size, 0);
+                float3 c = float3(value >> 16, (value >> 8) & 255, value & 255) / 255.0;
+                #if defined(UNITY_COLORSPACE_GAMMA)
+                    return c;
+                #else
+                    return SRGBToLinear(c);
+                #endif
             }
 
-            float InkAlpha(float2 p, int count, float pinch, float2 tdir)
+            // 10×8 코어. 몸의 색과 관계없이 원본의 픽셀 격자를 고정한다.
+            float3 Gem(int x, int y, float3 baseColor)
             {
-                float unused;
-                return Ink(p, count, pinch, tdir, unused).a;
+                if (x < 0 || x >= 10 || y < 0 || y >= 8) return baseColor;
+                int a = min(x, 9 - x);
+                if (_Pole < 0.5)
+                {
+                    int edge = y == 7 ? 1 : max(0, 4 - y);
+                    if (a < edge) return baseColor;
+                    if (a == edge || y == 7) return RGB(0x10215c);
+                    return RGB(y > 0 && y <= 4 && x == 5 - y ? 0xa2f5ff : 0x2362fa);
+                }
+                if (_Pole < 1.5)
+                {
+                    int edge = y == 0 ? 1 : max(0, y - 3);
+                    if (a < edge) return baseColor;
+                    if (a == edge || y == 0) return RGB(0x620d37);
+                    return RGB(x == edge + 1 && y < 5 ? 0xffe2a1 : 0xf51647);
+                }
+                int edge = 4 - min(y, 7 - y);
+                if (a < edge) return baseColor;
+                if (a == edge) return RGB(0x422d62);
+                return RGB(x + y >= 9 ? 0xc1b5fc : 0xfffbdc);
             }
 
             float4 frag(Varyings i) : SV_Target
             {
-                int count = (int)min(_ContactCount, (float)MAX_CONTACTS);
-                float pinch;
-                float2 tdir;
-                ComputePinch(count, pinch, tdir);
-
-                float2 size = _MainTex_TexelSize.zw;
-                float2 p = floor(i.uv * size) - size * 0.5; // 텍셀 격자 스냅
-
-                float seam;
-                float4 c = Ink(p, count, pinch, tdir, seam);
-                if (c.a > 0.5)
+                if (_PoseState.x == 0)
+                    return SAMPLE_TEXTURE2D_LOD(_MainTex, my_point_clamp_sampler, i.uv, 0) * i.color;
+                int count = ContactCount();
+                float2 grid = floor((i.uv - 0.5) * (32.0 / 0.9)) + 0.5;
+                float4 m = MapPixel(grid, count, i.pinch.x, i.pinch.yz);
+                int x = (int)floor(m.x);
+                int screenY = (int)floor(-m.y);
+                int y = FloorRow(x, screenY, i.bounds.w);
+                if (m.z > 0.5 || y < i.bounds.z || y > i.bounds.w) discard;
+                int2 span = Edge(y, i.bounds, i.mode);
+                if (x < span.x || x > span.y) discard;
+                int2 a = Edge(y - 1, i.bounds, i.mode);
+                int2 b = Edge(y + 1, i.bounds, i.mode);
+                int2 inner = Interior(a, span, b);
+                if (_Terrain.x != 0 && screenY >= i.bounds.w - 10)
                 {
-                    c.rgb *= i.color.rgb;
-                    if (seam > 0.5) c.rgb *= _SeamDarken;
-                    c.a *= i.color.a;
-                    return c;
+                    int2 left = Edge(FloorRow(x - 1, screenY, i.bounds.w), i.bounds, i.mode);
+                    int2 right = Edge(FloorRow(x + 1, screenY, i.bounds.w), i.bounds, i.mode);
+                    if (x - 1 < left.x || x - 1 > left.y || x + 1 < right.x || x + 1 > right.y)
+                        inner = int2(31, -31);
                 }
-
-                // 극 테두리: 상하좌우 이웃 중 몸이 있으면 테두리 색 (변형된 외곽선을 따라감)
-                if (_OutlineColor.a > 0)
+                float3 ink = _Inks[0].rgb;
+                if (x >= inner.x && x <= inner.y)
                 {
-                    float edge = max(max(InkAlpha(p + float2(1, 0), count, pinch, tdir), InkAlpha(p - float2(1, 0), count, pinch, tdir)),
-                                     max(InkAlpha(p + float2(0, 1), count, pinch, tdir), InkAlpha(p - float2(0, 1), count, pinch, tdir)));
-                    if (edge > 0.5) return float4(_OutlineColor.rgb, _OutlineColor.a * i.color.a);
+                    int2 above = Interior(Edge(y - 2, i.bounds, i.mode), a, span);
+                    int2 below = Interior(span, b, Edge(y + 2, i.bounds, i.mode));
+                    int k = y - i.bounds.z, d = i.bounds.w - y;
+                    bool topCorner = k <= 4 || k == 7;
+                    bool heel = d == 7 || (d >= 2 && d <= 4);
+                    int2 upper = int2(above.x - inner.x, inner.y - above.y);
+                    int2 lower = int2(below.x - inner.x, inner.y - below.y);
+                    int2 rimWidth = 1 + clamp(max(topCorner ? upper : 0, heel ? lower : 0), 0, k == 2 ? 3 : 1);
+                    bool rim = k == 1 || x < above.x || x > above.y ||
+                        (d > 2 && (x < below.x || x > below.y)) ||
+                        (d > 1 && (x - inner.x < rimWidth.x || inner.y - x < rimWidth.y));
+                    int gx = x - i.light.x;
+                    bool glint = (k >= 2 && k <= 7 && gx >= ((k == 2 || k == 7) ? 6 : 5) &&
+                        gx <= ((k == 2 || k == 7) ? 9 : 10)) || (k >= 6 && k <= 8 && gx >= 0 && gx < 3);
+                    int dist = min(y - (int)i.face.y - 2, d - 3);
+                    float radius = i.light.y - (dist == 0 ? 3 : dist == 1 ? 2 : 0);
+                    bool shade = dist >= 0 && abs(x + 0.5 - i.face.x) <= radius;
+                    ink = rim || glint ? _Inks[3].rgb : shade ? _Inks[2].rgb : _Inks[1].rgb;
+                    if (m.w > 0.5) ink *= _SeamDarken;
+                    // 눈과 코어는 역변형을 적용하지 않는다.
+                    int2 face = (int2)floor(float2(grid.x, -grid.y));
+                    ink = Gem(face.x - (int)i.face.z + 5, face.y - (int)i.face.w, ink);
+                    float eye = abs(face.x + 0.5 - i.face.x);
+                    if (face.y >= i.face.y && face.y < i.face.y + 4 && eye >= 4 && eye < 6) ink = RGB(0x141c35);
                 }
-
-                clip(-1);
-                return float4(0, 0, 0, 0);
+                return float4(ink, i.color.a);
             }
             ENDHLSL
         }

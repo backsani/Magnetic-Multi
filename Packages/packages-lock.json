@@ -18,7 +18,7 @@
       "hash": "30d22075093d1d35dfb0091c1c7550e9ad948577"
     },
     "com.magnetic.steamlobby": {
-      "version": "file:../../MagneticSteamLobby",
+      "version": "file:C:/Users/_Admin_/Documents/GitHub/Unity-Listen-Server-With-Steam",
       "depth": 0,
       "source": "local",
       "dependencies": {

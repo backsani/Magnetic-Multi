@@ -66,7 +66,7 @@ namespace MagneticMultiGame.Game.InGame
             if (restartButton) restartButton.gameObject.SetActive(isHost);
             if (endGameButton) endGameButton.gameObject.SetActive(isHost);
             if (leaveButton) leaveButton.gameObject.SetActive(!isHost);
-            if (hintText) hintText.text = "A/D 이동   Space 점프   Q N극 / E S극 (같은 키 = 중립)   W 문·스위치   S 열쇠 내려놓기   ESC 메뉴";
+            if (hintText) hintText.text = "A/D 이동   W/S 회전   Space 점프   Q/E N·S (재선택 중립)   F 문·스위치   G 열쇠 놓기   ESC 메뉴";
             if (bannerText) bannerText.gameObject.SetActive(false);
 
             InGameManager.OnBanner += ShowBanner;

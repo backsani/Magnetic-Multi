@@ -22,6 +22,7 @@ namespace MagneticMultiGame.Game.Player
         [Tooltip("놓을 때 남기는 최대 속도")]
         [SerializeField] private float releaseSpeed = 8f;
 
+        internal bool UseArrowKeys { get; set; }
         private PlayerController controller;
         private PlayerMagnet playerMagnet;
         private Rigidbody2D rb;
@@ -36,7 +37,11 @@ namespace MagneticMultiGame.Game.Player
             col = GetComponent<Collider2D>();
         }
 
-        private void OnDisable() => Release();
+        private void OnDisable()
+        {
+            Release();
+            if (UseArrowKeys && controller) controller.SampleTestKeys(null);
+        }
 
         public static MagnetPole NextPole(MagnetPole p) =>
             p == MagnetPole.N ? MagnetPole.S : p == MagnetPole.S ? MagnetPole.Neutral : MagnetPole.N;
@@ -44,6 +49,7 @@ namespace MagneticMultiGame.Game.Player
         private void Update()
         {
             if (!controller.IsSpawned || !controller.IsOwner) return;
+            if (UseArrowKeys) controller.SampleTestKeys(Keyboard.current);
             var mouse = Mouse.current;
             Camera cam = Camera.main;
             if (mouse == null || cam == null) return;

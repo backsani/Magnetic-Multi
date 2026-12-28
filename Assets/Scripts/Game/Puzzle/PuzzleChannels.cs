@@ -30,7 +30,7 @@ namespace MagneticMultiGame.Game.Puzzle
         public static void Reset() => activeSources.Clear();
     }
 
-    /// <summary>플레이어가 W 로 조작하는 오브젝트 (스위치, 목표 문)</summary>
+    /// <summary>플레이어가 F 로 조작하는 오브젝트 (스위치, 목표 문)</summary>
     public interface IInteractable
     {
         /// <summary>이 플레이어가 지금 조작할 수 있는지 (양쪽 PC 에서 호출)</summary>
