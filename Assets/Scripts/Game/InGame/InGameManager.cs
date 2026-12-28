@@ -487,7 +487,7 @@ namespace MagneticMultiGame.Game.InGame
             player.IsTestDummy.Value = true;
             go.GetComponent<PlayerAvatar>().ServerInit(0, slot == 0 ? "테스트 플레이어" : $"테스트 플레이어 {slot + 1}", color);
             go.GetComponent<NetworkObject>().Spawn(destroyWithScene: true);
-            go.AddComponent<TestPlayerMouseControl>();
+            go.AddComponent<TestPlayerMouseControl>().UseArrowKeys = slot == 0;
             Debug.Log($"[게임] {go.name} 를 생성했습니다 (좌클릭 드래그 이동, 우클릭 극 전환).");
             return player;
         }

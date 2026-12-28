@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MagneticMultiGame.Game.Puzzle
 {
     /// <summary>
-    /// 목표 문. 열린 문 앞에서 W 를 누르면 들어가 사라지고, 모든 플레이어가 들어가면 스테이지 클리어.
+    /// 목표 문. 열린 문 앞에서 F 를 누르면 들어가 사라지고, 모든 플레이어가 들어가면 스테이지 클리어.
     /// 열쇠가 필요한 문은 열쇠를 든 플레이어가 닿으면 열린다.
     /// </summary>
     public class GoalDoor : NetworkBehaviour, IInteractable, IMapObjectProperties

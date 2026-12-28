@@ -104,7 +104,7 @@ namespace MagneticMultiGame.Game.InGame
             return null;
         }
 
-        /// <summary>호스트: 쓰러진 플레이어를 자기 시작 칸으로 (PlayerController.ReportDeathRpc 가 호출)</summary>
+        /// <summary>호스트: 쓰러진 플레이어를 자기 시작 칸으로 (PlayerController.ReportDeath 가 호출)</summary>
         public void ServerResetPlayer(PlayerController target)
         {
             if (map == null || target == null) return;

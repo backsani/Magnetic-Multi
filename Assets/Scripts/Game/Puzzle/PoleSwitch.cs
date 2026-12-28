@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MagneticMultiGame.Game.Puzzle
 {
     /// <summary>
-    /// 극 전환 스위치(레버). 플레이어가 가까이에서 W 를 누르면 켜짐/꺼짐이 바뀌고 채널 신호를 보낸다.
+    /// 극 전환 스위치(레버). 플레이어가 가까이에서 F 를 누르면 켜짐/꺼짐이 바뀌고 채널 신호를 보낸다.
     /// 같은 채널을 '극 채널'로 가진 자석 오브젝트는 극이 반대로 바뀐다 (문·발판도 연결 가능).
     /// </summary>
     public class PoleSwitch : NetworkBehaviour, IInteractable, IMapObjectProperties

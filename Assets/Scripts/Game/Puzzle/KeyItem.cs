@@ -6,7 +6,7 @@ using UnityEngine;
 namespace MagneticMultiGame.Game.Puzzle
 {
     /// <summary>
-    /// 열쇠. 플레이어가 닿으면 주워서 머리 위에 들고 다니고, S 키로 내려놓는다.
+    /// 열쇠. 플레이어가 닿으면 주워서 머리 위에 들고 다니고, G 키로 내려놓는다.
     /// 들고 있는 사람이 잠긴 목표 문에 닿으면 문이 열리고 열쇠는 사라진다.
     /// 판정과 위치는 모두 호스트가 정하고 NetworkTransform 으로 동기화한다.
     /// </summary>

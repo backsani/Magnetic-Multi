@@ -101,7 +101,7 @@ namespace MagneticMultiGame.EditorTools
             ellipse.sharedMaterial = frictionless;
 
             root.AddComponent<NetworkObject>();
-            ConfigureTransformSync(root.AddComponent<NetworkTransform>(), NetworkTransform.AuthorityModes.Owner);
+            ConfigureTransformSync(root.AddComponent<NetworkTransform>(), NetworkTransform.AuthorityModes.Server);
             root.AddComponent<NetworkRigidbody2D>();
             var avatar = root.AddComponent<PlayerAvatar>();
             root.AddComponent<PlayerController>();
