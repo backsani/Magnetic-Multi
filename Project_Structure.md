@@ -1,10 +1,11 @@
 # Project Structure
 
-> Last updated: 2026-12-28 (D-027)
+> Last updated: 2026-12-28 (D-032)
 > 작업 전 1~5번은 항상 읽고, 6~9번은 작업 대상 시스템과 관련된 부분만 읽는다.
 
 ## 1. 프로젝트 개요
 - 장르 / 핵심 게임 루프: 2D 자성(N/S) 협동 퍼즐 플랫포머. Steam 로비에서 모임 → 호스트가 시작 스테이지 선택 → 다 같이 극을 바꾸며(Q/E) 서로 붙어 이동하고 스위치·압력판·열쇠로 길을 열고 → 전원이 목표 문에 들어가면 클리어 → 다음 스테이지(파일 이름 순) → 마지막이면 로비로. 한 명이 쓰러지면 전원 재시작.
+- 환경 프로필: `unity` (전체)
 - 대상 플랫폼: PC Standalone (Steam). Steam 리슨 서버 멀티플레이 (1~8인, `DefaultSessionPreset`)
 - Unity 버전: 6000.3.24f1 (Unity 6.3 LTS)
 - 렌더 파이프라인: URP 17.3.0 (2D Renderer, `Assets/Settings/Renderer2D.asset`)
@@ -36,10 +37,10 @@
     │   │   ├── Player/    # 플랫포머 조작(PlayerController), 이동 계산(PlayerMotor), 극 전환, 연결·그룹 물리(SlimeBond/SlimeGroup/SlimeOrbit/SlimeShape), 도트 외형과 지형 접촉(SlimeDeformer/SlimePixels/SlimeFrames/SlimeGroundSolver), 테스트 플레이어 마우스·방향키 조작
     │   │   │   └── States/  # 플레이어 상태 패턴 (Grounded/Airborne/Bonded/Dead/InGoal)
     │   │   ├── Puzzle/    # 채널 신호, 스위치·압력판·문·발판·열쇠·목표 문·가시·상자
-    │   │   ├── Map/       # 맵 데이터·.map 직렬화·라이브러리·렌더러·제작 도구
+    │   │   ├── Map/       # 맵 데이터·.map 직렬화·라이브러리·렌더러·제작 도구·인원별 배치
     │   │   ├── InGame/    # 스테이지 진행 관리, 카메라, 인게임 UI, 플레이어 표시 정보, MapEditor Play 시험
     │   │   └── Lobby/     # 로비 화면의 맵 선택
-    │   ├── Editor/        # GameSetupBuilder(씬·프리팹·샘플 스테이지 생성), MapAuthoringEditor, SlimeVisualSetup(슬라임 외형 적용)
+    │   ├── Editor/        # GameSetupBuilder(씬·프리팹·샘플 스테이지 생성), MapAuthoringEditor, PlayerCountLayoutEditor, SlimeVisualSetup(슬라임 외형 적용)
     │   ├── Data/          # [미사용] 이전 기획(용병단)의 병사·지휘관 데이터
     │   └── UI/            # [미사용] DefaultFontApplier
     ├── Samples/Magnetic Steam Lobby/0.1.0/   # 패키지 샘플 (Lobby UI, Korean Log Console)
@@ -50,13 +51,13 @@
     ├── Art/Slime/                     # Slime32.png (32×32 임시 슬라임, Point·FullRect·PPU 32), SlimeDeform.mat
     ├── Prefabs/
     │   ├── Game/Player.prefab
-    │   ├── MapObjects/    # 맵 오브젝트 10종 (NetworkObject)
+    │   ├── MapObjects/    # 맵 오브젝트 11종 (NetworkObject)
     │   ├── SteamLobbyUI/  # 로비 UI 항목 (샘플용)
     │   └── UI/SoldierListItem.prefab   # [미사용]
     ├── Map/
     │   ├── Tiles/         # MapTile 에셋 (Floor, Wall, Spawn, TestPlayer, Decoration1~3), Tile Palette
     │   └── MapObjectRegistry.asset      # MapObjectType → 프리팹
-    ├── StreamingAssets/Maps/   # Stage01~03.map (파일 이름 순 = 진행 순)
+    ├── StreamingAssets/Maps/   # Stage01~04.map (파일 이름 순 = 진행 순)
     ├── Scenes/            # Lobby, InGame, MapEditor, SampleScene([미사용])
     ├── Settings/          # URP, InputSystem_Actions(미사용), SteamLobby/DefaultSessionPreset.asset
     └── DefaultNetworkPrefabs.asset     # NGO 네트워크 프리팹 목록
@@ -89,6 +90,7 @@
 
 ### 게임 루프
 - **스테이지 로드 (호스트, `ServerLoadStage`)**: 기존 맵 오브젝트 Despawn → `PuzzleChannels.Reset` → `serial++` → `.map` 파싱·지형 렌더 → `MapObjectRegistry` 프리팹 Instantiate + `MapObject.Apply(data)` + `Spawn` → 참가자에게 `MMG_Map` 전송 → 플레이어를 스폰 지점으로 (`ServerResetTo` → 호스트 Teleport) → 배너.
+- **인원별 배치 확정 (호스트)**: `.map` 파싱 직후 `PlayerCountResolver.Resolve(map, 인원)` 으로 이번 인원의 배치만 남긴 맵을 만들고, 그 맵으로 지형·오브젝트 생성과 `MMG_Map` 전송을 한다 (`InGameManager.TryResolveForPlayers`, 인원별 값이 없는 맵은 원본 그대로. 참가자 코드·메시지 형식 그대로). 인원(`InGameManager.ServerStagePlayerCount`) = 첫 시작은 게임 시작 때의 로비 명단(`SessionKeys.Roster`, 없으면 `ServerManager.PlayerCount`), 재시작·다음 스테이지는 실제 접속 인원(승인 대기자·테스트 플레이어 제외). 스테이지 도중에는 바뀌지 않음.
 - **맵 오브젝트 복원 (참가자)**: `MapObject` 가 `ObjectIndex`/`StageSerial` NetworkVariable 과 `MapContext.Map` 이 모두 준비되면 `Apply` → `IMapObjectProperties.ReadProperties` 로 인스펙터 값 복원.
 - **조작**: 주인 PC가 A/D 이동, W/S 회전, Space 점프, F 문·스위치, G 열쇠 내려놓기를 읽는다. 키 변화와 단발 입력을 한 바이트로 묶어 호스트에 보낸다. Q=N, E=S, 같은 극 재선택=중립은 PlayerMagnet이 소유자 권한으로 쓴다.
 - **물리**: 호스트의 PlayerController.FixedUpdate가 스폰 목록 순서로 한 번에 처리한다. SlimeGroup.Step → 접합부 정리와 반대 극 접촉 검사 → 그룹별 이동·점프·회전 → 각 상태의 상호작용과 사망 판정. 인원이 한 명이어도 같은 PlayerMotor 식을 쓴다. 스폰 중에는 고정 스텝을 1/90초로 설정하고 마지막 퇴장 시 복구한다. 짧은 방향 입력은 6틱 보존한다. 점프는 6번째 틱에 이륙하고 키를 놓아도 상승 속도를 줄이지 않는다. NetworkTransform 위치는 호스트 권한이다.
@@ -103,7 +105,7 @@
 - Lobby → InGame: `ServerManager.StartGame()` 이 NGO 씬 매니저로 전환 (Single). 게임 코드에서 `SceneManager.LoadScene` 직접 호출하지 않음.
 - InGame → Lobby: 호스트 `ServerManager.EndGame()` (ESC 메뉴 또는 마지막 스테이지 클리어), 참가자 `LeaveSession()`. `NetworkManager.Shutdown()` 직접 호출 금지.
 - 난입: 호스트 승인(`InGameUI` 난입 패널 → `ApproveJoin`) 후 접속 → `OnSynchronizeComplete`/`OnLoadComplete` → `PrepareClient` → 현재 스테이지 스폰 지점에 생성.
-- MapEditor 씬: 빌드에 포함되지 않는 제작 전용 씬. Play 하면 `MapEditorPlaytest` 가 `MapAuthoring.ToMapData()` → 편집용 Grid 숨김 → 런타임 `NetworkManager` + `UnityTransport` 로컬 호스트 시작(씬 관리 끔, `DefaultNetworkPrefabs`) → `MapRenderer.Build` + `MapContext.Set` → 맵 오브젝트 스폰(`InGameManager.ServerSpawnMapObject`) → 내 플레이어(Spawn 0번) + TestPlayer 칸마다 테스트 플레이어. 카메라는 `SharedCamera`. 쓰러지면 그 플레이어만 자기 칸으로(`PlayerController.ReportDeath` → `InGameManager` 가 없으면 `MapEditorPlaytest.ServerResetPlayer`).
+- MapEditor 씬: 빌드에 포함되지 않는 제작 전용 씬. Play 하면 `MapEditorPlaytest` 가 `MapAuthoring.ToMapData()` → 편집용 Grid 숨김 → 런타임 `NetworkManager` + `UnityTransport` 로컬 호스트 시작(씬 관리 끔, `DefaultNetworkPrefabs`) → `MapRenderer.Build` + `MapContext.Set` → 맵 오브젝트 스폰(`InGameManager.ServerSpawnMapObject`) → 내 플레이어(Spawn 0번) + TestPlayer 칸마다 테스트 플레이어. 카메라는 `SharedCamera`. 쓰러지면 그 플레이어만 자기 칸으로(`PlayerController.ReportDeath` → `InGameManager` 가 없으면 `MapEditorPlaytest.ServerResetPlayer`). `MapAuthoring.previewPlayerCount` 인원으로 확정한 맵을 시험, 0(기본)이면 1명 + TestPlayer 칸 수.
 
 ## 5. 시스템 맵
 경로는 `Assets/Scripts/` 기준.
@@ -113,12 +115,12 @@
 | Common | 물리 레이어 상수, 로비 데이터 키 | `Game/GameLayers.cs`, `Game/GameSessionKeys.cs` | - | Magnet, Player, Puzzle, Lobby, InGame, Editor |
 | Session (패키지) | Steam 로비, NGO 호스트/클라이언트 시작·종료, 난입, 플레이어 색 | 패키지 `ServerManager`, `SteamLobbyService`, `SessionPreset` | Steamworks.NET, NGO | Lobby, InGame, 샘플 Lobby UI |
 | Lobby | 호스트의 시작 스테이지 선택·시작 조건 | `Game/Lobby/MapSelector.cs` | Session, Map(`MapLibrary`), Common | Lobby 씬 |
-| Map | 맵 데이터 모델, `.map` v2 직렬화, 파일 목록, 지형 렌더, 오브젝트 데이터 복원, 현재 맵 공유 | `Game/Map/MapData.cs`, `MapObjectData.cs`, `MapSerializer.cs`, `MapLibrary.cs`, `MapRenderer.cs`, `MapObject.cs`, `MapObjectRegistry.cs`, `MapContext.cs`, `MapTile.cs`, `MapAuthoring.cs` | NGO(`MapObject`) | InGame, Lobby, Magnet, Puzzle, Player, SharedCamera, Editor |
+| Map | 맵 데이터 모델, `.map` v3 직렬화, 파일 목록, 지형 렌더, 오브젝트 데이터 복원, 현재 맵 공유, 인원별 배치 | `Game/Map/MapData.cs`, `MapObjectData.cs`, `MapSerializer.cs`, `MapLibrary.cs`, `MapRenderer.cs`, `MapObject.cs`, `MapObjectRegistry.cs`, `MapContext.cs`, `MapTile.cs`, `MapAuthoring.cs`, `PlayerCountValues.cs`, `PlayerCountResolver.cs`, `PlayerCountLayout.cs` | NGO(`MapObject`) | InGame, Lobby, Magnet, Puzzle, Player, SharedCamera, Editor |
 | Magnet | 자성 힘 계산(감쇠·차폐·최대 힘·흔들림 억제), 범위/테두리 표시 | `Game/Magnet/MagnetBody.cs`, `MagnetVisual.cs` | Map(`IMapObjectProperties`), Common, NGO(권한 판정) | Player(`PlayerMagnet`), Puzzle(`ObjectMagnetPole`), 프리팹 |
 | Player | 플랫포머 이동·점프, 입력 × 자력 합성, 상태 전환, 연결·회전(W/S), 상호작용(F/G), 상자 밀기, 사망 판정, 탑승 이동, 극 전환(Q/E), 슬라임 접합·표시용 픽셀 윤곽 계산 | `Game/Player/PlayerController.cs`, `PlayerMotor.cs`, `PlayerMagnet.cs`, SlimeBond.cs, SlimeGroup.cs, SlimeOrbit.cs, SlimeShape.cs, SlimeFrames.cs, SlimePixels.cs, `SlimeGroundSolver.cs`, `SlimeDeformer.cs`(+`Shaders/SlimeDeform.shader`, `SlimeMotion.hlsl`, `SlimeTracks.hlsl`), `TestPlayerMouseControl.cs`, `States/*.cs` | Magnet(`TryGetForceFrom`, `All`), Puzzle(`IInteractable`, `KeyItem`, `PushableBox`, `Hazard`), Map(`MapContext`), InGame(`InGameManager`, `PlayerAvatar.InputBlocked`), Input System | InGame, Puzzle(`GoalDoor`, `KeyItem`, `PoleSwitch`), SharedCamera |
 | Puzzle | 채널 신호, 스위치·압력판·문/발판·열쇠·목표 문·가시·상자·오브젝트 극 | `Game/Puzzle/PuzzleChannels.cs`(+`IInteractable`), `PoleSwitch.cs`, `PressurePlate.cs`, `ChannelMover.cs`, `KeyItem.cs`, `GoalDoor.cs`, `Hazard.cs`, `PushableBox.cs`, `ObjectMagnetPole.cs` | Map(`IMapObjectProperties`), Player, Magnet, Common | Player, InGame(`PuzzleChannels.Reset`) |
 | InGame | 스테이지 로드·재시작·클리어·다음 스테이지, 맵 전송, 플레이어 스폰, 공유 카메라, 인게임 UI, 플레이어 표시 정보, MapEditor Play 시험(로컬 호스트) | `Game/InGame/InGameManager.cs`, `InGameUI.cs`, `SharedCamera.cs`, `PlayerAvatar.cs`, `MapEditorPlaytest.cs` | Session, Map, Player, Puzzle, Input System, NGO UnityTransport | InGame 씬, MapEditor 씬, Player |
-| Editor Tools | 레이어·물리 재질·프리팹·레지스트리·샘플 스테이지·씬 일괄 생성, 맵 내보내기/불러오기, 슬라임 외형 적용 | `Editor/GameSetupBuilder.cs`(+`.Prefabs.cs`, `.Stages.cs`), `Editor/MapAuthoringEditor.cs`, `Editor/SlimeVisualSetup.cs` | 전 시스템 | 메뉴 `Tools > Magnetic Multi-Game > Setup Game Scenes` / `Apply Slime Visual`, `MapAuthoring` 인스펙터 |
+| Editor Tools | 레이어·물리 재질·프리팹·레지스트리·샘플 스테이지·씬 일괄 생성, 맵 내보내기/불러오기, 인원별 배치 편집(자동 저장·자동 채우기), 슬라임 외형 적용 | `Editor/GameSetupBuilder.cs`(+`.Prefabs.cs`, `.Stages.cs`), `Editor/MapAuthoringEditor.cs`, `Editor/PlayerCountLayoutEditor.cs`, `Editor/SlimeVisualSetup.cs` | 전 시스템 | 메뉴 `Tools > Magnetic Multi-Game > Setup Game Scenes` / `Apply Slime Visual`, `MapAuthoring` 인스펙터 |
 | Legacy Data (미사용) | 이전 기획의 병사·지휘관 데이터 | `Data/Soldier.cs`, `PlayerProfile.cs`, `SoldierDatabase.cs`, `UI/DefaultFontApplier.cs` | - | 없음 |
 
 ## 6. 인터페이스·클래스 구조
@@ -148,7 +150,7 @@ namespace MagneticMultiGame.Game.Map
 {
     public enum MapGround : byte { Empty = 0, Floor = 1, Wall = 2 }
     public enum MapObjectType : byte { None = 0, FixedMagnet = 1, MagnetBox = 2, PlainBox = 3, PoleSwitch = 4,
-        PressurePlate = 5, Gate = 6, MovingPlatform = 7, Key = 8, GoalDoor = 9, Spike = 10 } // 값 변경 금지 (바이너리)
+        PressurePlate = 5, Gate = 6, MovingPlatform = 7, Key = 8, GoalDoor = 9, Spike = 10, SolidBlock = 11 } // 값 변경 금지 (바이너리)
     public enum MapTileKind { Floor, Wall, Spawn, Decoration, TestPlayer }
 
     public interface IMapObjectProperties
@@ -246,7 +248,42 @@ namespace MagneticMultiGame.Game.Map
         public Transform objectsRoot; public MapObjectRegistry objectRegistry;
         public MapTile floorTile, wallTile, spawnTile, testPlayerTile; public List<MapTile> decorationTiles; // TestPlayer 타일은 Spawn 레이어에
         public string FileNameWithExtension { get; }
+        public int previewPlayerCount;                 // 보고 편집하는 인원 (0 = 기본, 1~8)
         public MapData ToMapData(); public void FromMapData(MapData map);
+        public void SetPreviewPlayerCount(int playerCount); // 이전 인원 기록 → 새 인원 적용
+        public PlayerCountLayout[] GetLayouts();
+    }
+
+    // ---- 인원별 배치 ----
+    [Serializable] public class PlayerCountValues
+    { public int playerCount; public bool visible; public Vector2 position, scale, moveOffset; public int requiredCount;
+      public PlayerCountValues Clone(); public bool SameLayout(PlayerCountValues other); }
+    public enum PlayerCountAnchor : byte { Bottom = 0, Center = 1, Top = 2 }
+    [Serializable] public class PlayerCountFormula     // 기본 배치 + 증가량 × (인원 - baseCount)
+    { public int baseCount; public Vector2 sizeStep, positionStep; public PlayerCountAnchor anchor;
+      public PlayerCountValues Evaluate(PlayerCountValues source, int playerCount, bool extendMoveOffset); }
+
+    public static class PlayerCountResolver
+    {
+        public const int MinCount = 1, MaxCount = 8;
+        public static string Key(int playerCount, string name);      // "count.8.sy"
+        public static int Clamp(int playerCount);
+        public static bool HasValues(MapObjectData data); public static bool HasCount(MapObjectData data, int playerCount);
+        public static void Write(MapObjectData data, int playerCount, PlayerCountValues v);
+        public static PlayerCountValues Read(MapObjectData data, int playerCount);
+        public static MapData Resolve(MapData source, int playerCount); // 원본 유지, 나오지 않는 오브젝트·인원별 키 제거. 인원별 값이 없으면 원본 반환
+    }
+
+    [ExecuteAlways] [RequireComponent(typeof(MapObject))]
+    public class PlayerCountLayout : MonoBehaviour     // 제작용. 필요한 오브젝트 인스턴스에만, 프리팹에는 넣지 않음
+    {
+        public PlayerCountValues BaseValues { get; } public IReadOnlyList<PlayerCountValues> Values { get; }
+        public PlayerCountFormula Formula { get; } public int ViewCount { get; }
+        public PlayerCountValues Find(int playerCount); public PlayerCountValues GetOrCreate(int playerCount);
+        public PlayerCountValues GetEffective(int playerCount);      // 0 = 기본. 없으면 바로 아래 인원 → 기본
+        public void CaptureView(int playerCount); public void ApplyView(int playerCount);
+        public void Remove(int playerCount); public void AutoFill(); public void RefreshVisibility();
+        public void WriteTo(MapObjectData data); public void ReadFrom(MapObjectData data); // MapAuthoring 이 Capture/Apply 뒤에 호출
     }
 }
 ```
@@ -518,9 +555,10 @@ namespace MagneticMultiGame.Game.Lobby
   - `MapObjectRegistry` (`Assets/Map/MapObjectRegistry.asset`): `MapObjectType` → 프리팹. `InGameManager`, `MapAuthoring` 이 참조.
   - `MapTile : Tile` (`Assets/Map/Tiles/*.asset`): `kind` 로 지형 종류 지정. MapEditor 의 Tile Palette 에서 사용.
   - `SessionPreset` (패키지 타입, `Assets/Settings/SteamLobby/DefaultSessionPreset.asset`): 최소 1 / 최대 8명, `gameSceneName = InGame`.
-  - `NetworkPrefabsList` (`Assets/DefaultNetworkPrefabs.asset`): Player + 맵 오브젝트 10종.
+  - `NetworkPrefabsList` (`Assets/DefaultNetworkPrefabs.asset`): Player + 맵 오브젝트 11종.
 - 맵 파일: `.map` 바이너리 v3 (`MapSerializer`, v1~2 읽기 유지). 지형(ground/decoration byte 배열) + 스폰 셀 목록 + 오브젝트(종류, 위치, 크기, 키→float, 키→곡선) + 테스트 플레이어 셀 목록(v3). 끝 4바이트 CRC32. 저장 위치 `Assets/StreamingAssets/Maps/`. 키 기반이라 새 인스펙터 값은 예전 파일에서 기본값으로 읽힘.
 - 맵 오브젝트 속성 키 예: `door.key`, `pole.channel`, 그 밖은 각 `WriteProperties` 참고.
+- 인원별 값: 오브젝트 `floats` 의 `count.<인원>.<이름>` 키. 예약 이름 `visible`, `x`, `y`, `sx`, `sy`. 그 밖은 같은 이름의 속성을 덮어씀 (`mover.dx`, `mover.dy`, `plate.required`). 인원 0 = 기본 (`count.0.visible` 만, 나오지 않을 때). 자동 채우기 공식은 저장되지 않음. 없는 인원은 바로 아래 인원 → 기본 값.
 - 런타임 공유 상태: `MapContext`(정적, 현재 맵), `PuzzleChannels`(정적, 호스트 신호), `*.All` 정적 목록(`MagnetBody`, `PlayerController`, `KeyItem`, `PlayerAvatar`).
 - 로비 데이터: `mmg_map`, `mmg_map_name` (`GameSessionKeys`). 패키지 자체 키는 패키지 문서 9장.
 - 플레이어 데이터: 소유자는 극을 동기화하고 이동·행동 입력은 InputRpc로 보낸다. 호스트는 위치, 사망, 목표 진입, 연결 부모와 하중을 동기화한다.
@@ -541,6 +579,8 @@ namespace MagneticMultiGame.Game.Lobby
 - 타일 충돌: 런타임 지형(`MapRenderer`)은 `CompositeCollider2D` 로 병합. 플레이어 콜라이더는 세로 타원 `PolygonCollider2D`(0.72 × 0.9, 32점, `GameSetupBuilder.EllipsePoints`) + `freezeRotation` (구르지 않음).
 - SlimeShape의 행별 경계는 접합 위치와 표시가 공유한다. 맵 충돌체는 고정하고 발의 표시 높이는 FootShift로 보정한다. 슬라임 스프라이트는 Single·피벗 중앙·Full Rect·Point 필터여야 `SlimeDeform` 쉐이더가 맞게 그린다. 원본 격자는 0.9 유닛당 32픽셀이며 SlimePixels와 셰이더 양쪽의 비율을 맞춘다.
 - 맵 오브젝트 추가 절차: `MapObjectType` 에 새 값 추가(기존 값 변경 금지) → 프리팹(`MapObject` + `NetworkObject`, 저장할 값은 `IMapObjectProperties`) → `MapObjectRegistry`·`DefaultNetworkPrefabs` 등록 (보통 `GameSetupBuilder` 로).
+- 인원별 배치: 게임 코드는 인원별 키를 직접 읽지 않고 `PlayerCountResolver.Resolve` 로 확정된 맵만 쓴다. 새 속성을 인원별로 바꾸려면 같은 이름의 `count.<인원>.` 키를 추가한다.
+- 프리팹 우선: 오브젝트 수정은 `Assets/Prefabs/MapObjects` 프리팹에서 한다. `PlayerCountLayout` 은 맵마다 다른 값이라 예외로 씬 인스턴스에 붙인다.
 - 금지 사항:
   - `NetworkManager.Shutdown()` 직접 호출 금지 → `ServerManager.EndGame()` / `LeaveSession()`.
   - 게임 씬 전환에 `SceneManager.LoadScene` 직접 사용 금지 (NGO 씬 매니저 경유).
@@ -741,7 +781,45 @@ namespace MagneticMultiGame.Game.Lobby
 - SlimePixels는 기울어진 접합면에 물리 마스크를 쓴다. 호스트의 관절별 소수점 오차는 무리 기준으로 보정한다. 참가자는 한 프레임의 마스크를 먼저 만들고 보간 중 접촉을 잃은 관절의 표시 위치만 다시 계산한다. SlimeDeform.shader의 _SlimeGrid는 호스트 월드 보정량 또는 참가자 도트 보정량을 담는다. 접착 중에는 셰이더에서 외부 접촉 변형을 중복 적용하지 않는다.
 - 물리 틱, 카메라 배율이나 보간 방식을 변경하면 MapEditor의 좌우 벽에서 W/S, 직후 당기기와 점프, 낮은 천장, 8인 중앙 회전 및 참가자 화면에서 두 몸을 따로 렌더링해 검증한다.
 
+### D-028: 인원별 배치를 모든 맵 오브젝트의 공통 기능으로 (2026-12-28)
+- 결정: 인원(1~8)마다 위치·크기·등장 여부, 문·발판 이동량, 압력판 필요 수를 다르게 할 수 있다. 제작용 컴포넌트 `PlayerCountLayout` 을 필요한 오브젝트에만 붙인다. 값이 없는 인원은 바로 아래 인원 → 기본 배치. 단단한 블록 `SolidBlock`(11)을 추가.
+- 이유: 사용자 요청 (2인은 1명, 8인은 7명을 밟을 수 있으므로 턱 높이가 달라야 함). 턱 위의 문·열쇠도 함께 움직여야 하고, 문은 크기만 키우면 이동량이 모자라 덜 열린다. 지형 타일은 크기를 바꿀 수 없어 블록이 필요.
+- 검토한 대안: 새 블록에만 적용 (턱 위 오브젝트가 따라가지 못함), 모든 인스펙터 값 (편집 화면이 복잡), 모든 프리팹에 컴포넌트 포함 (인원별 오브젝트를 구분하기 어렵고 기존 10종 수정 필요).
+- 결정 과정: Q2, Q5, Q7, Q8, Q14, Q16 권장안 승인.
+- 다시 검토할 조건: 자석 세기 등 다른 값도 인원별로 필요해지면.
+
+### D-029: 호스트가 인원에 맞는 맵으로 확정한 뒤 전송 (2026-12-28)
+- 결정: 스테이지를 불러올 때 호스트가 `PlayerCountResolver.Resolve` 를 한 번 실행한다. 첫 시작은 로비 인원, 이후는 실제 접속 인원 기준이고 도중에는 바꾸지 않는다.
+- 이유: 참가자 코드·전송 형식을 바꾸지 않아도 되고 PC 마다 배치가 달라질 수 없다. 첫 스테이지는 참가자 접속 전에 만들어질 수 있어 접속자 수로는 셀 수 없다. 도중에 바꾸면 밟고 있던 블록이 움직인다.
+- 검토한 대안: 인원수를 보내 각 PC 가 계산 (메시지 형식 변경), 인원 변화에 즉시 반응 (끼임·낙하).
+- 결정 과정: Q4, Q11, Q12 권장안 승인.
+- 다시 검토할 조건: 도중 퇴장으로 깰 수 없는 상황이 잦으면 (지금은 호스트가 ESC 메뉴로 재시작).
+
+### D-030: 인원별 값을 기존 속성 키로 저장 (2026-12-28)
+- 결정: `.map` 버전 3을 유지하고 `count.<인원>.<이름>` 키를 추가.
+- 이유: 속성이 이미 키 기반이라 형식을 바꾸지 않고, 기존 맵도 그대로 열린다.
+- 검토한 대안: 버전 4 전용 영역 (직렬화 코드와 버전 분기 증가).
+- 결정 과정: Q13 권장안 승인.
+- 다시 검토할 조건: 오브젝트가 많아 파일 크기가 문제가 되면.
+
+### D-031: MapEditor 에서 인원을 골라 편집·시험 (2026-12-28)
+- 결정: `MapAuthoring` 에서 기본 또는 1~8인을 골라 그 배치를 보고 편집하며, 변경은 고른 인원의 값으로 자동 저장한다. 나오지 않는 오브젝트는 반투명 표시, 공식 자동 채우기(처음 값: 2인 기준, 1명당 높이 +0.9, 바닥 고정), Play 는 고른 인원으로 시작, 내보내기는 모든 인원을 저장하고 목표 문이 없는 인원이 있으면 경고.
+- 이유: 숫자만으로는 높이를 가늠하기 어렵고, 혼자서 여러 인원 배치를 확인할 수 있어야 한다. 0.9 는 플레이어 키 (이론상 도달 높이 약 0.9 × (인원 - 1) + 2.9, 자력 제외).
+- 검토한 대안: 인원마다 직접 입력만 (느림), 공식만 (개별 조정 불가), 저장 버튼 (편집 내용을 잃기 쉬움).
+- 결정 과정: Q3, Q6, Q9, Q10, Q17~Q20 권장안 승인.
+- 다시 검토할 조건: 실제 플레이에서 자동 채우기 값이 맞지 않으면.
+
+### D-032: 씬 편집을 Undo 콜백으로 자동 저장 (2026-12-28)
+- 결정: `PlayerCountLayoutEditor` 가 `Undo.postprocessModifications` 에서 바뀐 Transform·속성을 감지해, 보고 있는 인원의 값으로 같은 Undo 단계에 기록한다. 나오지 않는 오브젝트는 `Renderer.forceRenderingOff`(저장되지 않음) + 기즈모로 반투명 표시.
+- 이유: 되돌리기 한 번에 씬과 인원별 값이 함께 돌아가고, 표시용 변경이 씬에 저장되지 않는다.
+- 검토한 대안: 주기적으로 비교해 저장 (되돌리기가 어긋남), 스프라이트 색 투명도 변경 (씬에 저장됨).
+- 결정 과정: Q17, Q18 구현 중 결정.
+- 다시 검토할 조건: Undo 를 거치지 않는 편집 도구를 추가하면 (인원 전환·내보내기 때만 기록됨).
+
 ### 미결 사항 (provisional)
+- 인원별 배치: 1명당 높이 증가량 0.9 는 플레이 후 조정. 도달 높이 안내선은 제외 (필요하면 추가). `SolidBlock` 그림은 단색 사각형.
+- 인원별 배치 검증: 자동 테스트 없이 Unity 컴파일 + MapEditor 1·2·8인 Play (Q15). 게임 코드 asmdef 를 나누면 `PlayerCountResolver` 테스트 추가 검토.
+- 인원별 배치의 실제 Steam 다인 세션(첫 시작 명단, 재시작 때 접속 인원) 확인 필요. MapEditor Play 는 1·2·8인 확인함 (단독 점프 2.77 측정).
 - `Data/`, `UI/DefaultFontApplier.cs`, `Prefabs/UI/SoldierListItem.prefab`, `Scenes/SampleScene.unity`, `Settings/InputSystem_Actions.inputactions`: 이전 기획 잔여물. 기본안 = 삭제 (사용자 확인 필요).
 - `코드 구조.md`: 패키지 분리 전 내용. 기본안 = 이 문서로 대체하고 삭제 또는 보관 표시.
 - 루트 `MagneticMultiGame.Steam.csproj`: 잔여 파일. 기본안 = 삭제.
@@ -767,3 +845,8 @@ namespace MagneticMultiGame.Game.Lobby
 - 2026-12-23 개별 이동에서 평지와 자력의 반복 검사를 줄이고, 위치와 HLSL 애니메이션을 물리 틱에 맞췄다 (D-025).
 - 2026-12-28 벽 앞에서 서로 당길 때의 배치와 분리 반동, 원격 접촉면의 도트 정렬을 수정했다 (D-026).
 - 2026-12-28 벽과 천장 근처의 회전, 연결된 무리의 접힘, 참가자 화면의 접촉면 겹침을 수정했다 (D-027).
+- 2026-12-28: 인원별 배치 설계와 뼈대(PlayerCountLayout, PlayerCountResolver), SolidBlock 프리팹 추가 (D-028~D-031)
+- 2026-12-28: 인원별 배치 구현 (맵 확정, MapEditor 인원 선택·자동 저장·자동 채우기, 내보내기 경고, InGame·Play 적용), Stage04 "함께 오르기" 추가 (D-032)
+
+## 11. UI 스타일
+(planned)
